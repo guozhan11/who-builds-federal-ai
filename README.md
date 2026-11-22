@@ -46,6 +46,10 @@ The figure above is the restyled version from the design brief; the version subm
 
 ![Share of AI bills vs. all bills enacted, by state, 2025–2026](r_viz/viz3/figures/viz3_ai_bill_passage.png)
 
+**4. Bought AI gets deployed more often than AI agencies build, but half of that gap is the agency, not the builder.** This exercise is an interactive Shiny app, live at <https://5hch1x-nora-zhan.shinyapps.io/federal-ai-agency-explorer/> (code: [`app.R`](r_viz/viz4/app.R)). Of 2025 pilot and deployed use cases, 83% of those bought from a vendor are deployed, against 55% of those built in-house. Compared within the same agencies, the gap shrinks from 28 points to about 14: Interior deploys about a third of its AI however it is built, while in Health and Human Services 41 of 81 in-house use cases are deployed against 41 of 51 bought ones. Clicking an agency opens its counts by type of AI and a list of its in-house pilots. ([`viz4_agency_explorer.qmd`](r_viz/viz4/viz4_agency_explorer.qmd))
+
+![Deployed share of 2025 federal AI, in-house vs. bought, by agency](r_viz/viz4/figures/viz4_overview.png)
+
 ## The design brief
 
 [`design_brief/`](design_brief) sets the visual system every later figure uses: a named color palette, one typeface with fallbacks, and six chart conventions (`design_brief.qmd`). `theme_project.R` turns those choices into palettes and a `theme_project()` function that each exercise sources. `viz1_restyle.qmd` rebuilds the first exercise with the system as a before-and-after pair, and `proposal_restyle.qmd` rebuilds the three proposal prototypes. Every figure in this README uses it: blue for AI built in-house, coral for AI bought from a vendor, and teal for the AI itself (its stage, counts, and the one highlighted item).
@@ -57,7 +61,7 @@ proposal/     the proposal (Word and PDF), the packaged Tableau workbook,
               the original chart images, and the data behind each chart
 code/         four R Markdown notebooks that download and build the data
 data/         the analysis tables the notebooks produce
-r_viz/        one folder per R visualization exercise (viz1/ to viz3/), each with its
+r_viz/        one folder per R visualization exercise (viz1/ to viz4/), each with its
               Quarto document and figure
 design_brief/ the design brief, the project theme script, and the restyled
               Exercise 1 and proposal charts

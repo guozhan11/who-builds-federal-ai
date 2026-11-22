@@ -1,0 +1,117 @@
+---
+title: "Does an Agency's Own AI Reach Regular Use as Often as the AI It Buys?"
+subtitle: "Visualization Exercise 4 · PPOL 5202 · Who Builds Federal AI?"
+author: "Guo (Nora) Zhan"
+date: today
+format:
+  html:
+    embed-resources: true
+    mainfont: '"Public Sans", "Helvetica Neue", Arial, sans-serif'
+  typst:
+    fig-format: png
+    mainfont: "Helvetica Neue"
+execute:
+  echo: false
+  warning: true
+knitr:
+  opts_chunk:
+    message: false
+---
+
+```{r}
+# The same data steps and chart the app uses (explorer_functions.R also sources
+# theme_project.R, my design-brief theme)
+source("explorer_functions.R")
+
+hhs   <- agency_detail("HHS")
+doi   <- agency_detail("DOI")
+treas <- agency_detail("TREAS")
+n_both    <- nrow(both)
+n_plotted <- sum(chart_rows$kind == "agency")
+pair <- function(a) paste0(pct(a$share_in), " vs. ", pct(a$share_buy))
+# In-house and bought, as counts and percentages, for one agency
+cmp <- function(code) {
+  a <- agency_detail(code)
+  paste0(a$dep_in, " of ", a$n_in, " in-house vs. ", a$dep_buy, " of ", a$n_buy, " bought")
+}
+```
+
+## The app
+
+The product is a Shiny app. **Deployed link:** <https://5hch1x-nora-zhan.shinyapps.io/federal-ai-agency-explorer/>.
+
+The submitted folder holds everything needed to run and re-render it: `app.R` (layout and interactions), `explorer_functions.R` (data steps and chart, shared by the app and this document), `theme_project.R` (my design-brief theme), the data (`ai_use_cases.csv`, built by `code/02_build_data.Rmd`, and `agency_names.csv`, full agency names), and `manifest.json` for deployment. To run it locally, open `app.R` in RStudio and click *Run App*. Packages: `shiny`, `bslib`, `DT`, `tidyverse`, and `systemfonts`.
+
+The figure below is the app's opening view, drawn by the same code. It is also the static fallback: a reader who never clicks gets the main point from it.
+
+**Bought AI gets deployed more often than AI agencies build. Half of that gap is the agency, not the builder.** *Share of 2025 pilot and deployed federal AI use cases that are deployed: `r pct(all_buy)` against `r pct(all_in)` across all agencies, a `r pts(all_buy - all_in)`-point gap, and `r pts(same_gap)` points within the same agencies.*
+
+```{r}
+#| fig-width: 6.8
+#| fig-height: 4.3
+#| fig-alt: "Dumbbell chart of the share of 2025 pilot and deployed federal AI use cases that are deployed, built in-house (blue circles) against bought from a vendor (coral squares). All agencies: 55 percent against 83 percent. The same agencies with the same mix: 52 percent against 66 percent. Nine agency rows follow, sorted by gap, from Treasury and Health and Human Services, where bought AI is deployed far more often, to Justice, Homeland Security, and Social Security, where the two are about equal."
+plot_explorer() +
+  labs(caption = paste0("Agencies with at least ", min_row, " use cases built in-house and ", min_row,
+                        " bought; hollow marks have fewer than ", min_solid, ". Stage and builder are self-reported.\n",
+                        "Source: OMB 2025 Federal Agency AI Use Case Inventory, github.com/ombegov."))
+```
+
+## What the app shows
+
+Each year, federal agencies report the artificial intelligence (AI) systems they use or are developing to the Office of Management and Budget (OMB). Each entry is a **use case**: one application of AI to one agency task. For use cases in a *pilot* (tested on a limited basis) or *deployed* (in regular use), agencies also report who built it: the agency itself (**in-house**), a company (**bought from a vendor**), or both.
+
+**Units.** Each mark is a percentage: deployed use cases divided by pilot and deployed use cases, for one builder, with the denominator in parentheses. Use cases built by both a vendor and agency staff are left out, because they belong to neither side. The *same agency mix* row keeps the `r n_plotted` agencies on the chart and weights each by how much AI it builds in-house. Agencies with fewer than `r min_row` use cases for a builder are left out of this row as well as the chart: NASA, for one, reports `r agency_detail("NASA")$n_in` in-house use cases but `r agency_detail("NASA")$n_buy` bought, and with in-house weights that single bought use case would move the row by several points. It answers: how far does in-house AI trail the AI its own agency buys? That is the question the brief's users bring, since both care about in-house AI.
+
+**Main takeaway.** Across all agencies, `r pct(all_buy)` of bought AI is deployed against `r pct(all_in)` of in-house AI, a gap of `r pts(all_buy - all_in)` points. Compared within the same agencies, the gap is about `r pts(same_gap)` points (`r pct(same_buy)` against `r pct(same_in)`). Half of the government-wide gap comes from which agencies build their own AI: Interior builds most of what it reports and deploys about a third of it, built or bought (`r pair(doi)`). Inside an agency, the gap is large in Health and Human Services (`r pair(hhs)`, `r hhs$dep_in` of `r hhs$n_in` against `r hhs$dep_buy` of `r hhs$n_buy`) and, on small counts, Treasury (`r pair(treas)`), and close to zero elsewhere (see below).
+
+**What interaction adds.** The chart answers "is my agency unusual?" without a click. Selecting an agency, by clicking its row or from the menu, opens a panel with its counts, the same counts by type of AI drawn as small bars, and a searchable list of its in-house use cases still in pilot. That list turns a rate into named systems a committee staffer can ask about. A printed version would have to list `r scales::comma(sum(both$n_in) + sum(both$n_buy))` use cases to serve any one agency.
+
+**After selecting an agency: Health and Human Services.** *Its row is outlined, the other agencies fade, and the two summary rows stay as the reference. The detail panel beside the chart (not drawn here) gives `r hhs$dep_in` of `r hhs$n_in` in-house and `r hhs$dep_buy` of `r hhs$n_buy` bought use cases deployed.*
+
+```{r}
+#| fig-width: 6.8
+#| fig-height: 4.3
+#| fig-alt: "The same dumbbell chart after selecting Health and Human Services: its row is outlined, the other agency rows are faded, and the two summary rows stay at full strength."
+plot_explorer("HHS")
+```
+
+**Where there is no gap.** In four of the nine plotted agencies, bought and in-house AI are deployed about equally often: Justice (`r cmp("DOJ")`), Homeland Security (`r cmp("DHS")`), Social Security (`r cmp("SSA")`), and Interior (`r cmp("DOI")`). These are null results, not missing ones. In Justice, Homeland Security, and Social Security nearly everything is deployed whoever built it; in Interior little is. With 10 to 23 in-house use cases in the first three, a difference of 2 or 3 points is well within what chance alone would produce, so the app shows these agencies without suggesting a difference.
+
+**How to read this carefully.** The app shows an association, not a cause. An agency may buy finished products and build its own tools for problems that are still experimental. Stage and builder are self-reported, and agencies may define "deployed" differently; a deployed system is in regular use, not proven to work well. Only `r n_plotted` agencies have at least `r min_row` use cases for each builder, so most agencies appear as counts only, and percentages from 10 to 29 cases are drawn hollow. The *same agency mix* row could instead weight agencies by how much AI they buy; that version leaves a gap of `r pts(sum(same_set$share_buy * same_set$n_buy) / sum(same_set$n_buy) - sum(same_set$share_in * same_set$n_buy) / sum(same_set$n_buy))` points, because it leans on Justice and Homeland Security, where the two builders are about equal. I use the in-house weighting because the question is about in-house AI. The Department of Defense is not in the OMB inventory.
+
+## Fidelity to the interactive brief
+
+The build keeps the brief's central question (*does the AI my agency builds itself reach regular use as often as the AI it buys?*), its primary user (a congressional oversight staffer preparing questions for an agency's chief AI officer), and its three core interactions.
+
+| In the brief | In the build |
+|---|---|
+| Overview first: dumbbell of deployed share, two summary rows on top, agencies sorted by gap, takeaway headline | Built as planned |
+| ① Click an agency row, or pick it from *Find an agency* | Built as planned; the row is outlined and the others fade |
+| ② "List the in-house pilots" in the detail panel | Built as planned, as a searchable table |
+| ③ Clear selection, Esc, or a click on empty space | Clear selection and a click on empty space; no Esc key (see 6 below) |
+| No type-of-AI filter on the main chart | Kept out: within any single type, at most three agencies have 10 use cases per builder |
+
+**What changed on contact with implementation, and why.**
+
+1. **The menu lists every agency, not only the nine plotted.** Building the menu showed that `r length(not_plotted)` agencies report AI but have too few use cases to plot. A staffer from one of them would find nothing in a menu limited to the chart, so the menu now includes them, and their panel shows counts without percentages and says why the agency is not plotted.
+2. **The type-of-AI counts became bars, and list every type the agency reports.** The wireframe showed a table of four types. Real agencies also report agentic AI and "Other," and leaving them out made the rows fail to add up to the totals above them. A table of twelve "8 of 22" cells was also hard to scan, so each type now gets two bars, in-house and bought, whose length is the number of use cases and whose dark part is the deployed ones. Bars keep counts, not percentages, on purpose: most types have only a handful of use cases.
+3. **Clicking a summary row also clears the selection.** The brief planned "click on empty space" as a way back. In the build, the two summary rows are not agencies, so a click on them returns to the overview as well rather than doing nothing.
+4. **The legend moved above the chart.** The wireframe put it in a side box; the right column turned out to need the room for the menu and the detail panel.
+5. **The chart keeps its height when the panel grows.** In the first build, opening a long list of pilots stretched the chart and spread its rows apart. The chart now has a fixed height, so the reference rows stay in view.
+6. **No Esc key.** The brief listed three ways back. Esc needed a few lines of JavaScript, the only code in the app that is not R and the only part I could not explain or maintain myself. The *Clear selection* button and a click on empty space do the same job, so I left Esc out.
+
+## Design brief
+
+The app and figures source my theme script: blue circles for in-house AI, coral squares for bought AI, Public Sans with its fallbacks, and the brief's text sizes. They follow its conventions on denominators and small groups (every rate shows its count; groups under 30 are hollow rather than hidden), its "reported" wording, and one color variable per chart. Teal is not used, as the feedback on the brief asked; the selected agency is marked with a gray band and a dark outline instead. Shapes double the colors, so the two builders stay distinct in grayscale and for color-blind readers. One difference from the brief: agencies need only `r min_row` use cases per builder for a row, not 30, because at 30 only three agencies would remain; the hollow marks keep the brief's threshold visible.
+
+## AI use disclosure
+
+**Tool.** Claude (Opus 5.5 and Fable 5.2), used through Claude Code.
+
+**Prompts** (paraphrased): build the interactive product described in my interactive brief as a Shiny app; keep the code simple enough to explain on video; follow my design brief and the feedback on teal; test that every interaction works.
+
+**What Claude did.** Wrote `explorer_functions.R` (data steps and the ggplot chart), `app.R` (layout and interactions), and a first draft of this text, and tested the app in a browser: clicking the Health and Human Services row, opening its pilot list, clearing the selection, and selecting an agency that is not plotted (the Environmental Protection Agency).
+
+**What I changed.** The detail panel. Claude's first version showed type of AI as a table of counts, twelve cells such as "16 of 22." A reader could go through every cell and still not know what to take away, so I asked for bars instead: with two bars per type, the comparison between in-house and bought AI is visible at once.
+
+**What I checked.** I ran the code in RStudio and confirmed the same agency mix row, 52% against 66%. I deployed the app to shinyapps.io myself and tried every interaction on the deployed link: clicking an agency row, picking an agency from the menu, listing its in-house pilots, and clearing the selection.

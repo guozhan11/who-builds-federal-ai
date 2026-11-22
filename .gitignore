@@ -28,3 +28,4 @@ final_project/presentation_script.md
 # Build and deployment files: Quarto's cache and the shinyapps.io deployment record
 .quarto/
 rsconnect/
+.RData
