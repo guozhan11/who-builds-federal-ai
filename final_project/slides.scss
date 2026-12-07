@@ -1,0 +1,17 @@
+/*-- scss:defaults --*/
+// Slide style from the project design system (theme_project.R)
+$font-family-sans-serif: "Public Sans", "Helvetica Neue", Arial, sans-serif;
+$body-color: #1F2933;
+$body-bg: #FFFFFF;
+$link-color: #4F759D;
+$presentation-heading-color: #1F2933;
+$presentation-heading-font: "Public Sans", "Helvetica Neue", Arial, sans-serif;
+$presentation-h2-font-size: 1.35em;
+$presentation-font-size-root: 30px;
+
+/*-- scss:rules --*/
+.reveal h2 { font-weight: 700; }
+.reveal .section h1, .reveal section.section h1 { color: #5B6670; font-weight: 700; }
+.reveal .note { color: #5B6670; font-size: 0.7em; margin-top: 0.6em; }
+.reveal .big-claim p { font-size: 1.15em; line-height: 1.35; margin-bottom: 0.7em; }
+.reveal .keyq { border-left: 6px solid #1F2933; padding: 0.4em 0.8em; font-size: 1.25em; line-height: 1.35; }

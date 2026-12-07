@@ -1,0 +1,146 @@
+---
+title: "Who Builds Federal AI?"
+subtitle: "Vendors, pilots, and deployment in federal AI, 2023–2025"
+author: "Guo (Nora) Zhan · for the Partnership for Public Service"
+format:
+  revealjs:
+    embed-resources: true
+    slide-number: true
+    width: 1280
+    height: 720
+    margin: 0.06
+    theme: [default, slides.scss]
+# Render final_report.qmd first: these slides use the figures it saves in figures/
+---
+
+## The question {.smaller}
+
+::: {.columns}
+::: {.column width="55%"}
+OMB memo M-25-21 (April 2025) tells agencies to **speed up AI** while keeping the capacity to **test and monitor** it.
+
+An agency that buys its AI needs different people from one that builds it.
+
+**The Partnership's decision:** where to focus its advice on agency AI capacity.
+:::
+::: {.column width="45%"}
+::: {.keyq}
+**Who builds the AI that federal agencies run, and does it get past the pilot stage?**
+:::
+:::
+:::
+
+## The claim
+
+::: {.big-claim}
+Bought AI is deployed far more often than AI agencies build themselves.
+
+But **at least half of that gap is about which agencies build**, not building itself.
+
+So capacity advice should go **agency by agency**.
+:::
+
+## The data {.smaller}
+
+- **OMB Federal Agency AI Use Case Inventories**, 2023, 2024, 2025: every civilian agency lists each AI **use case**, one application of AI to one agency task
+- For each: **stage** (pre-deployment, pilot, deployed, retired) and, for pilots and deployed systems, **who built it** (agency staff, a vendor, or both)
+- 2024 and 2025 records **linked by name** within each agency; the link file is saved so it can be checked
+
+::: {.note}
+Self-reported, rules change every year, no Department of Defense, no stable ID. "Deployed" means in regular use, not that it works well.
+:::
+
+# 1 · Setup {.section}
+
+## Federal AI is growing fast
+
+![](figures/fig1_growth.png){fig-align="center" height="560"}
+
+## Most of it involves a vendor
+
+![](figures/fig2_make_or_buy.png){fig-align="center" height="600"}
+
+## Buying concentrates on a few firms
+
+![](figures/fig3_vendors.png){fig-align="center" height="560"}
+
+# 2 · Evidence: much of it never leaves testing {.section}
+
+## Newer AI sits mostly in pre-deployment
+
+![](figures/fig4_maturity.png){fig-align="center" height="520"}
+
+## Few 2024 pilots were deployed a year later
+
+![](figures/fig5_pilot_flow.png){fig-align="center" height="600"}
+
+# 3 · Evidence: bought AI is deployed more often {.section}
+
+## The gap: 83% against 55%
+
+![](figures/fig6_build_gap.png){fig-align="center" height="520"}
+
+# 4 · Turn: which agencies build {.section}
+
+## Agencies are not interchangeable
+
+![](figures/fig7_agency_topics.png){fig-align="center" height="600"}
+
+## What gets built matters, but it is not the whole answer
+
+![](figures/fig8_topic_gap.png){fig-align="center" height="610"}
+
+## Within the same agency, the gap is half as large
+
+![](figures/fig9_gap_steps.png){fig-align="center" height="420"}
+
+::: {.note}
+13 points within agency; 14 holding agency, topic, and type of AI fixed (two standard errors: 3 to 25).
+:::
+
+## Live demo: the agency explorer {.smaller}
+
+::: {.columns}
+::: {.column width="68%"}
+![](figures/app_overview.png){height="560"}
+:::
+::: {.column width="32%"}
+**Link:** [5hch1x-nora-zhan.shinyapps.io/federal-ai-agency-explorer](https://5hch1x-nora-zhan.shinyapps.io/federal-ai-agency-explorer/)
+
+1. Overview first: all agencies, then the same agency mix
+2. Pick an agency: its counts and types of AI
+3. List its in-house pilots
+4. Clear to go back
+:::
+:::
+
+# 5 · Implication {.section}
+
+## What this means for the Partnership {.smaller}
+
+1. **Diagnose agency by agency.** Interior: little reaches deployment however it is built. Health and Human Services: in-house AI lags what the same agency buys.
+2. **Don't read vendor reliance as success.** Bought AI is often a finished product, and one firm dominates.
+3. **Ask with counts.** "41 of your 81 in-house use cases are deployed, against 41 of 51 you bought. What holds the rest in pilot?"
+4. **Press OMB for better data.** A stable use case ID, and who maintains a system, not only who built it.
+
+## Next steps {.smaller}
+
+- **Follow the same use cases into 2026**, especially in-house pilots at Health and Human Services
+- **Add the technical workforce:** OPM counts of data scientists and IT staff by agency, already built for this project
+- **Add contract data:** USAspending records of what agencies spend, and with whom
+- **Talk to chief AI officers** about what "deployed" means and why pilots disappear
+
+## How it was built {.smaller}
+
+- **R throughout:** ggplot2 figures, a Shiny app, Quarto report and slides; every number computed from the data
+- **One design system:** blue = in-house, coral = vendor, teal = counts, purple = stage, ink = highlight; one typeface
+- **Revised after feedback:** teal now has one job; "Not reported" always labeled
+- **Reproducible:** four R Markdown notebooks download and build the data; the app deploys from its own folder
+
+## Who builds federal AI? {.center}
+
+Mostly vendors. But whether AI gets past the pilot depends **less on who builds it than on which agency is building**.
+
+::: {.note}
+Report, code, and app: `final_project/` · Source: OMB Federal Agency AI Use Case Inventories
+:::

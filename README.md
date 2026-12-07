@@ -50,6 +50,10 @@ The figure above is the restyled version from the design brief; the version subm
 
 ![Deployed share of 2025 federal AI, in-house vs. bought, by agency](r_viz/viz4/figures/viz4_overview.png)
 
+## The final project
+
+[`final_project/`](final_project) assembles the semester's work for the client: a report with nine figures (`final_report.qmd`), slides (`final_presentation.qmd`) and a presentation script, and the agency explorer app (`final_project/app/`). Its central finding: bought AI is deployed far more often than AI agencies build (83% vs. 55%), but at least half of that gap reflects which agencies build; within the same agency, topic, and type of AI, the gap is about 14 points. The final version of the theme (`final_project/theme_project.R`) gives teal one job, counts, and moves stage to a purple ramp, following the feedback on the design brief. See [`final_project/README.md`](final_project/README.md) for how to reproduce and deploy it.
+
 ## The design brief
 
 [`design_brief/`](design_brief) sets the visual system every later figure uses: a named color palette, one typeface with fallbacks, and six chart conventions (`design_brief.qmd`). `theme_project.R` turns those choices into palettes and a `theme_project()` function that each exercise sources. `viz1_restyle.qmd` rebuilds the first exercise with the system as a before-and-after pair, and `proposal_restyle.qmd` rebuilds the three proposal prototypes. Every figure in this README uses it: blue for AI built in-house, coral for AI bought from a vendor, and teal for the AI itself (its stage, counts, and the one highlighted item).
@@ -63,6 +67,7 @@ code/         four R Markdown notebooks that download and build the data
 data/         the analysis tables the notebooks produce
 r_viz/        one folder per R visualization exercise (viz1/ to viz4/), each with its
               Quarto document and figure
+final_project/ the final report, slides, presentation script, and Shiny app
 design_brief/ the design brief, the project theme script, and the restyled
               Exercise 1 and proposal charts
 

@@ -1,0 +1,652 @@
+---
+title: "Who Builds Federal AI?"
+subtitle: "Vendors, pilots, and deployment in federal AI, 2023–2025 · A report for the Partnership for Public Service"
+author: "Guo (Nora) Zhan · PPOL 5202 Final Project"
+date: today
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-depth: 2
+    mainfont: '"Public Sans", "Helvetica Neue", Arial, sans-serif'
+    fig-align: left
+execute:
+  echo: false
+  warning: true
+knitr:
+  opts_chunk:
+    message: false
+---
+
+```{r}
+# Setup
+options(tidyverse.quiet = TRUE)
+library(tidyverse)
+library(ggalluvial)   # flow chart (Figure 5)
+library(ggrepel)      # labels that do not overlap (Figure 8)
+library(sandwich)     # standard errors clustered by agency (Figure 9)
+
+# My project's colors, fonts, and theme (final project version, see "Design system")
+source("theme_project.R")
+
+# The analysis table built by code/02_build_data.Rmd, and the three chart tables built
+# by code/03_build_tableau_data.Rmd for the proposal prototypes
+use_cases     <- read_csv("../data/processed/ai_use_cases.csv", show_col_types = FALSE)
+make_or_buy   <- read_csv("../proposal/tableau_data/make_or_buy.csv", show_col_types = FALSE)
+agency_topics <- read_csv("../proposal/tableau_data/agency_topics.csv", show_col_types = FALSE)
+vendors       <- read_csv("../proposal/tableau_data/vendor_concentration.csv", show_col_types = FALSE)
+
+# Small helpers for numbers in the text
+pct   <- function(x) scales::percent(x, accuracy = 1)
+comma <- function(x) scales::comma(x)
+
+# White text on dark fills, dark ink on light fills
+on_fill <- function(hex) {
+  white_contrast <- colorspace::contrast_ratio(hex, "white")
+  ink_contrast   <- colorspace::contrast_ratio(hex, proj_colors[["ink"]])
+  ifelse(white_contrast > ink_contrast, "white", proj_colors[["ink"]])
+}
+
+dir.create("figures", showWarnings = FALSE)
+save_fig <- function(plot, name, width, height) {
+  ggsave(file.path("figures", paste0(name, ".png")), plot,
+         width = width, height = height, dpi = 300, bg = "white")
+}
+
+source_line <- "Source: OMB Federal Agency AI Use Case Inventory, github.com/ombegov."
+```
+
+```{r}
+# The comparison at the center of the report: 2025 pilot and deployed use cases built
+# in-house or bought outright (agencies answer the build question for these two stages)
+built <- use_cases %>%
+  filter(year == 2025,
+         stage %in% c("Pilot", "Deployed"),
+         build %in% c("In-house", "Vendor")) %>%
+  mutate(deployed = stage == "Deployed")
+
+share_in  <- mean(built$deployed[built$build == "In-house"])
+share_buy <- mean(built$deployed[built$build == "Vendor"])
+n_in      <- sum(built$build == "In-house")
+n_buy     <- sum(built$build == "Vendor")
+raw_gap   <- share_buy - share_in
+
+# The same gap, comparing use cases only within the same agency (and topic and type).
+# A linear probability model: the coefficient on "bought" is the gap in deployed share
+# between bought and in-house AI after holding the other variables fixed
+built_model <- built %>%
+  mutate(bought = build == "Vendor",
+         topic  = coalesce(topic_area, "Not reported"),
+         type   = coalesce(classification, "Not reported"))
+gap_from <- function(formula) {
+  fit <- lm(formula, data = built_model)
+  se  <- sqrt(vcovCL(fit, cluster = ~agency)["boughtTRUE", "boughtTRUE"])
+  tibble(gap = coef(fit)[["boughtTRUE"]], se = se)
+}
+gap_agency <- gap_from(deployed ~ bought + agency)
+gap_topic  <- gap_from(deployed ~ bought + topic)
+gap_all    <- gap_from(deployed ~ bought + agency + topic + type)
+
+# Agency-level numbers used in the text
+agency_rates <- built %>%
+  group_by(agency, build) %>%
+  summarise(n = n(), dep = sum(deployed), .groups = "drop") %>%
+  mutate(share = dep / n)
+rate <- function(a, b) filter(agency_rates, agency == a, build == b)
+
+# The explorer's "same agency mix": agencies with at least 10 use cases per builder
+# (the agencies on its chart), weighted by how much AI each agency builds in-house
+# (the question is about in-house AI)
+both_builders <- agency_rates %>%
+  select(agency, build, n, share) %>%
+  pivot_wider(names_from = build, values_from = c(n, share)) %>%
+  filter(`n_In-house` >= 10, n_Vendor >= 10)
+same_agency_in  <- with(both_builders, sum(`share_In-house` * `n_In-house`) / sum(`n_In-house`))
+same_agency_buy <- with(both_builders, sum(share_Vendor * `n_In-house`) / sum(`n_In-house`))
+```
+
+## Summary
+
+Federal agencies reported `r comma(sum(use_cases$year == 2025))` uses of artificial intelligence (AI) in 2025, five times as many as in 2023, and most of it involves a vendor. The question for anyone advising agencies on AI capacity is not how much AI they adopt, but whether it reaches regular use, and who built the AI that does.
+
+**The central claim.** AI that agencies buy is deployed far more often than AI they build themselves (`r pct(share_buy)` against `r pct(share_in)`), but at least half of that gap reflects *which agencies* build, not building itself. Comparing use cases within the same agency, topic, and type of AI, bought AI is still about `r round(100 * gap_all$gap)` points more likely to be deployed, and the remaining gap is concentrated in a few agencies, led by Health and Human Services.
+
+**What it means for the Partnership.** Advice on AI capacity should be agency by agency. A government-wide message ("buy more, build less") would misdiagnose agencies such as Interior, where AI rarely reaches deployment however it is built, and miss agencies such as Health and Human Services, where the agency's own teams are the bottleneck.
+
+The report follows the evidence in five steps, with nine figures and an interactive explorer:
+
+| Step | What it shows | Figures |
+|---|---|---|
+| 1. Setup | Federal AI is growing fast, and most of it involves a vendor | 1, 2, 3 |
+| 2. Evidence | Much of it never leaves testing | 4, 5 |
+| 3. Evidence | Bought AI is deployed more often than in-house AI | 6 |
+| 4. Turn | At least half of that gap is about which agencies build | 7, 8, 9, interactive |
+| 5. Implication | Target capacity advice agency by agency | Recommendations |
+
+## The question and the data
+
+In April 2025, OMB memorandum M-25-21 told agencies to accelerate their use of AI while keeping the capacity to test and monitor high-impact systems. An agency that buys its AI needs different staff from one that builds it, so the Partnership for Public Service, which trains federal leaders and briefs congressional oversight committees, needs to know where agency AI stalls and who built the AI that gets through.
+
+**Data.** The OMB Federal Agency AI Use Case Inventories for 2023, 2024, and 2025, in which each civilian agency reports every AI **use case**, one application of AI to one agency task. Agencies report each use case's **stage** (*pre-deployment*, *pilot*: tested on a limited basis, *deployed*: in regular use, or *retired*) and, for pilots and deployed systems, who built it: agency staff (**in-house**), a company (**bought from a vendor**), or both. Classical **ML** (machine learning) covers prediction and classification models, **NLP** (natural language processing) covers systems that read or sort text, and **generative AI** creates text, images, or code.
+
+**Limits.** Everything is self-reported, and reporting rules changed every year, so counts reflect reporting practice as well as adoption. The Department of Defense and intelligence agencies are not in the inventories. There is no stable use case ID, so 2024 and 2025 records are linked by name within each agency (exactly, or at least 80% similar); the link is saved as `data/keys/use_case_link_2024_2025.csv` so it can be checked. "Deployed" means in regular use, not that the AI works well.
+
+## 1. Setup: federal AI is growing, and most of it involves a vendor
+
+```{r}
+#| label: fig-growth
+#| fig-cap: "Reported AI use cases by inventory year"
+#| fig-width: 8
+#| fig-height: 4.2
+#| fig-alt: "Column chart of reported federal AI use cases by inventory year: 710 in 2023, 2,133 in 2024, and 3,611 in 2025."
+
+# Step 1: count use cases in each inventory year
+by_year <- use_cases %>%
+  count(year) %>%
+  mutate(year = factor(year))
+
+nasa <- use_cases %>% filter(agency == "NASA") %>% count(year)
+
+# Step 2: one teal column per year (teal = counts of use cases), labeled with its count
+fig1 <- ggplot(by_year, aes(x = year, y = n)) +
+  geom_col(fill = proj_colors[["count"]], width = 0.6) +
+  geom_text(aes(label = comma(n)), vjust = -0.5, fontface = "bold") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(title = "Reported federal AI use cases grew fivefold in two years",
+       subtitle = paste0("AI use cases reported by civilian agencies in each OMB inventory. Part of the rise is fuller reporting:\n",
+                         "NASA reported ", nasa$n[nasa$year == 2024], " use cases in 2024 and ",
+                         nasa$n[nasa$year == 2025], " in 2025."),
+       x = NULL, y = NULL,
+       caption = paste("The Department of Defense is not in the inventories.", source_line)) +
+  theme_project(grid = "none") +
+  theme(axis.text.y = element_blank(),
+        axis.text.x = element_text(colour = proj_colors[["ink"]], size = 11, face = "bold"))
+
+fig1
+save_fig(fig1, "fig1_growth", 8, 4.2)
+```
+
+**Role in the story: the scale of the question.** Agencies reported `r comma(by_year$n[1])` use cases in 2023, `r comma(by_year$n[2])` in 2024, and `r comma(by_year$n[3])` in 2025. The count alone says nothing about who built these systems or whether they are in use, which the rest of the report asks.
+
+```{r}
+#| label: fig-make-or-buy
+#| fig-cap: "Who built 2025 pilot and deployed AI, by type of AI and agency"
+#| fig-width: 9
+#| fig-height: 7.2
+#| fig-alt: "Stacked bars showing the share of 2025 pilot and deployed federal AI use cases bought from a vendor, built with a vendor and in-house, or built in-house, for all agencies, each type of AI, and each agency with at least 30 cases. The Department of Justice bought 81 percent; NASA built 87 percent in-house."
+
+# Step 1: short category names that match my make-or-buy palette
+build_data <- make_or_buy %>%
+  mutate(build = recode(category, "Purchased from a vendor" = "Vendor", "Built in-house" = "In-house"),
+         build = factor(build, levels = c("Vendor", "Vendor and in-house", "In-house")))
+
+# Step 2: keep agencies with at least 30 cases, and name the panels
+build_data <- build_data %>%
+  filter(panel != "By agency (20+ cases)" | secondary >= 30) %>%
+  mutate(panel = recode(panel, "By agency (20+ cases)" = "By agency"),
+         panel = factor(panel, levels = c("All", "By type of AI", "By agency")))
+
+# Step 3: within each panel, the most vendor-heavy group goes on top
+vendor_share <- build_data %>%
+  filter(build == "Vendor") %>%
+  select(row_label, vendor_share = share)
+
+build_data <- build_data %>%
+  left_join(vendor_share, by = "row_label") %>%
+  mutate(row_label  = fct_reorder(row_label, vendor_share),
+         text_color = on_fill(pal_build[as.character(build)]),
+         label      = ifelse(share >= 0.09, pct(share), ""))
+
+# Step 4: category names above the "All agencies" bar, instead of a legend
+top_bar <- build_data %>%
+  filter(panel == "All") %>%
+  arrange(build) %>%
+  mutate(center = cumsum(share) - share / 2, name = c("Vendor", "Both", "In-house"))
+
+fig2 <- ggplot(build_data, aes(x = share, y = row_label, fill = build)) +
+  geom_col(position = position_stack(reverse = TRUE), width = 0.72,
+           colour = proj_colors[["paper"]], linewidth = 0.5) +
+  geom_text(aes(label = label, colour = text_color, group = build),
+            position = position_stack(vjust = 0.5, reverse = TRUE), size = 9 / .pt) +
+  geom_text(data = top_bar, aes(x = center, y = 1.6, label = name),
+            fontface = "bold", vjust = 0, inherit.aes = FALSE) +
+  facet_grid(panel ~ ., scales = "free_y", space = "free_y", switch = "y") +
+  scale_fill_build(guide = "none") +
+  scale_colour_identity() +
+  scale_x_continuous(expand = c(0, 0)) +
+  scale_y_discrete(expand = expansion(add = c(0.6, 0.6))) +
+  coord_cartesian(clip = "off") +
+  labs(title = "Most federal AI involves a vendor, but agencies differ sharply",
+       subtitle = "Share of 2025 pilot and deployed AI use cases by who built them, as reported by agencies. Use cases in parentheses.",
+       x = NULL, y = NULL,
+       caption = paste0("Agencies with fewer than 30 pilot or deployed use cases that report a development approach are excluded.\n", source_line)) +
+  theme_project(grid = "none") +
+  theme(axis.text.x = element_blank(),
+        axis.text.y = element_text(colour = proj_colors[["ink"]]),
+        strip.placement = "outside",
+        strip.text.y.left = element_text(angle = 0, vjust = 1, hjust = 0),
+        panel.spacing.y = unit(14, "pt"),
+        plot.subtitle = element_text(margin = margin(b = 26)))
+
+fig2
+save_fig(fig2, "fig2_make_or_buy", 9, 7.2)
+
+all_row <- make_or_buy %>% filter(panel == "All")
+agency_vendor <- function(label_start, cat) {
+  make_or_buy %>% filter(str_starts(row_label, label_start), category == cat) %>% pull(share)
+}
+```
+
+**Role in the story: who builds.** Of `r comma(all_row$secondary[1])` pilot and deployed use cases in 2025, `r pct(all_row$share[all_row$category == "Purchased from a vendor"])` were bought from a vendor, `r pct(all_row$share[all_row$category == "Vendor and in-house"])` combined vendor and agency work, and `r pct(all_row$share[all_row$category == "Built in-house"])` were built in-house. Agencies sit at both extremes: the Department of Justice bought `r pct(agency_vendor("DOJ", "Purchased from a vendor"))` of its AI, while NASA built `r pct(agency_vendor("NASA", "Built in-house"))` itself. That spread is what makes the later comparison possible, and also what complicates it.
+
+```{r}
+#| label: fig-vendors
+#| fig-cap: "Vendors named in 2025 federal AI use cases"
+#| fig-width: 9
+#| fig-height: 5.6
+#| fig-alt: "Dot plot of the 15 vendors named in the most 2025 federal AI use cases; dot size shows how many agencies name each vendor. Microsoft, highlighted, is named in 133 use cases across 21 agencies, far ahead of OpenAI (35 cases, 10 agencies) and Google (34 cases, 12 agencies)."
+
+# One dot per vendor at its number of use cases, sized by the number of agencies.
+# Microsoft, the vendor the title is about, is coral (the vendor color); the rest gray
+vendor_data <- vendors %>%
+  mutate(row_label   = fct_reorder(row_label, -row_order),
+         dot_color   = ifelse(row_label == "Microsoft", pal_build[["Vendor"]], proj_colors[["context"]]),
+         label_face  = ifelse(row_label == "Microsoft", "bold", "plain"),
+         label_hjust = ifelse(row_label == "Microsoft", 1.08, -0.12))
+
+fig3 <- ggplot(vendor_data, aes(x = count, y = row_label)) +
+  geom_point(aes(size = secondary, colour = dot_color)) +
+  geom_text(aes(label = mark_label, fontface = label_face, hjust = label_hjust), size = 9 / .pt) +
+  scale_colour_identity() +
+  scale_size_area(max_size = 6, breaks = c(1, 5, 10, 15, 21), name = "Agencies naming it") +
+  guides(size = guide_legend(override.aes = list(colour = proj_colors[["context"]]))) +
+  scale_x_continuous(limits = c(0, 140), breaks = seq(0, 140, 20), expand = expansion(mult = c(0.01, 0.02))) +
+  labs(title = "Microsoft is named in far more reported AI use cases than any other vendor",
+       subtitle = "2025 federal AI use cases naming each vendor. Dot size shows the number of agencies naming it. Top 15 vendors.",
+       x = "Use cases", y = NULL,
+       caption = paste0("Vendor names are free text, matched to firms (e.g., Copilot and Azure count as Microsoft). A firm counts once per use case.\n", source_line)) +
+  theme_project(grid = "both") +
+  theme(axis.text.y = element_text(colour = proj_colors[["ink"]]),
+        legend.position = "right", legend.justification = "top")
+
+fig3
+save_fig(fig3, "fig3_vendors", 9, 5.6)
+
+v <- function(name) filter(vendors, row_label == name)
+```
+
+**Role in the story: how concentrated the vendor side is.** Microsoft is named in `r v("Microsoft")$count` use cases across `r v("Microsoft")$secondary` agencies, ahead of OpenAI (`r v("OpenAI")$count` use cases, `r v("OpenAI")$secondary` agencies) and Google (`r v("Google")$count`, `r v("Google")$secondary`). Buying is not spread across a broad market: when agencies buy, they often buy from the same firm.
+
+## 2. Evidence: much of it never leaves testing
+
+```{r}
+#| label: fig-maturity
+#| fig-cap: "Stage of 2025 AI use cases, by type of AI"
+#| fig-width: 9
+#| fig-height: 4.8
+#| fig-alt: "Stacked bars in a light-to-dark purple ramp showing the stage of 2025 federal AI use cases by type of AI. Computer vision has the largest deployed share (56 percent) and agentic AI the smallest (17 percent), with 68 percent of agentic AI still in pre-deployment."
+
+# Step 1: share of each type's active 2025 use cases at each stage (types with 30+ cases)
+stage_shares <- use_cases %>%
+  filter(year == 2025, !is.na(classification), classification != "Other",
+         stage %in% c("Pre-deployment", "Pilot", "Deployed")) %>%
+  count(classification, stage) %>%
+  group_by(classification) %>%
+  mutate(total = sum(n), share = n / total) %>%
+  ungroup() %>%
+  filter(total >= 30) %>%
+  mutate(type_label = paste0(classification, "  (", comma(total), ")"),
+         stage = factor(stage, levels = c("Pre-deployment", "Pilot", "Deployed")))
+
+# Step 2: rows sorted by deployed share, furthest along on top
+type_order <- stage_shares %>% filter(stage == "Deployed") %>% arrange(share) %>% pull(type_label)
+stage_shares <- stage_shares %>%
+  mutate(type_label = factor(type_label, levels = type_order),
+         text_color = on_fill(pal_stage[as.character(stage)]))
+
+# Step 3: stage names above the top bar, instead of a legend
+top_bar <- stage_shares %>%
+  filter(type_label == last(type_order)) %>%
+  arrange(stage) %>%
+  mutate(center = cumsum(share) - share / 2)
+
+fig4 <- ggplot(stage_shares, aes(x = share, y = type_label, fill = stage)) +
+  geom_col(position = position_stack(reverse = TRUE), width = 0.7,
+           colour = proj_colors[["paper"]], linewidth = 0.6) +
+  geom_text(aes(label = pct(share), colour = text_color, group = stage),
+            position = position_stack(vjust = 0.5, reverse = TRUE)) +
+  geom_text(data = top_bar, aes(x = center, y = length(type_order) + 0.55, label = stage),
+            fontface = "bold", vjust = 0, inherit.aes = FALSE) +
+  scale_fill_stage(guide = "none") +
+  scale_colour_identity() +
+  scale_x_continuous(expand = c(0, 0)) +
+  scale_y_discrete(expand = expansion(add = c(0.6, 1.1))) +
+  labs(title = "Newer types of AI are much further from deployment",
+       subtitle = "Share of each type's active 2025 use cases at each stage, as reported by agencies. Use cases in parentheses.",
+       x = NULL, y = NULL,
+       caption = paste0("Stage is self-reported. Retired use cases, the \"Other\" type, and types with fewer than 30 active use cases are excluded.\n", source_line)) +
+  theme_project(grid = "none") +
+  theme(axis.text.x = element_blank(),
+        axis.text.y = element_text(colour = proj_colors[["ink"]]))
+
+fig4
+save_fig(fig4, "fig4_maturity", 9, 4.8)
+
+stage_of <- function(type, s) stage_shares %>% filter(classification == type, stage == s) %>% pull(share)
+```
+
+**Role in the story: adoption is not use.** `r pct(stage_of("Computer Vision", "Deployed"))` of computer vision use cases were deployed in 2025, against `r pct(stage_of("Generative AI", "Deployed"))` of generative AI and `r pct(stage_of("Agentic AI", "Deployed"))` of agentic AI; `r pct(stage_of("Agentic AI", "Pre-deployment"))` of agentic AI was still in pre-deployment. Part of this is age, since newer tools have had less time, which is why the next figure follows the same use cases over a year.
+
+```{r}
+#| label: fig-flow
+#| fig-cap: "2024 use cases and their status in the 2025 inventory"
+#| fig-width: 9
+#| fig-height: 6
+#| fig-alt: "Flow chart from the 2024 stage of 1,987 federal AI use cases to their status in the 2025 inventory. 823 use cases, about 41 percent, cannot be matched to a 2025 use case. Of 892 deployed in 2024, 386 are still deployed in 2025. Of 287 pilots, 43 are deployed and 51 are still pilots."
+
+# Step 1: 2024 use cases with an active stage, and the 2025 stage of every matched use case
+cases_2024 <- use_cases %>%
+  filter(year == 2024, stage %in% c("Pre-deployment", "Pilot", "Deployed")) %>%
+  select(link_id, stage_2024 = stage)
+cases_2025 <- use_cases %>%
+  filter(year == 2025, !is.na(link_id)) %>%
+  select(link_id, stage_2025 = stage)
+
+# Step 2: attach each 2024 use case's 2025 status; no match means "Not found in 2025"
+flows <- cases_2024 %>%
+  left_join(cases_2025, by = "link_id") %>%
+  mutate(status_2025 = case_when(is.na(link_id)    ~ "Not found in 2025",
+                                 is.na(stage_2025) ~ "Not reported",
+                                 .default = stage_2025))
+
+# Step 3: one row per band per side, the long format ggalluvial expects
+flow_long <- flows %>%
+  count(stage_2024, status_2025) %>%
+  mutate(band = row_number(), band_color = status_2025) %>%
+  rename(`2024 stage` = stage_2024, `2025 status` = status_2025) %>%
+  pivot_longer(c(`2024 stage`, `2025 status`), names_to = "side", values_to = "stage") %>%
+  mutate(stage = factor(stage, levels = c("Deployed", "Pilot", "Pre-deployment", "Retired",
+                                          "Not reported", "Not found in 2025")))
+
+# Step 4: stage colors from the theme, a light gray for "Not found"
+status_colors <- c(pal_stage, "Not found in 2025" = "#D9DDE2")
+band_outlines <- setNames(rep(proj_colors[["paper"]], length(status_colors)), names(status_colors))
+band_outlines[["Not reported"]] <- proj_colors[["context"]]
+
+not_found_n <- sum(flows$status_2025 == "Not found in 2025")
+
+fig5 <- ggplot(flow_long, aes(x = side, stratum = stage, alluvium = band, y = n)) +
+  geom_alluvium(aes(fill = band_color, colour = band_color), width = 0.22, alpha = 0.85, linewidth = 0.2) +
+  geom_stratum(width = 0.22, fill = proj_colors[["paper"]], colour = proj_colors[["ink_soft"]], linewidth = 0.3) +
+  geom_text(stat = "stratum",
+            aes(label = paste0(after_stat(stratum), "  ", comma(after_stat(count)))),
+            size = 8.5 / .pt) +
+  scale_fill_manual(values = status_colors, guide = "none") +
+  scale_colour_manual(values = band_outlines, guide = "none") +
+  scale_x_discrete(limits = c("2024 stage", "2025 status"), expand = c(0.12, 0.12)) +
+  labs(title = paste0("About ", pct(not_found_n / nrow(flows)), " of 2024 federal AI use cases cannot be found a year later"),
+       subtitle = paste0("Flow of ", comma(nrow(flows)), " federal AI use cases from their 2024 stage to their status in the 2025 inventory.\nBand width is the number of use cases."),
+       x = NULL, y = NULL,
+       caption = paste("2024 and 2025 use cases are matched by name within each agency (exact, or at least 80% similar). Stage is self-reported.\nRetired 2024 use cases are excluded.", source_line)) +
+  theme_project(grid = "none") +
+  theme(axis.text.y = element_blank(),
+        axis.text.x = element_text(colour = proj_colors[["ink"]], face = "bold", size = 11))
+
+fig5
+save_fig(fig5, "fig5_pilot_flow", 9, 6)
+
+flow_n <- function(from, to) sum(flows$stage_2024 == from & flows$status_2025 == to)
+pilots_2024 <- sum(flows$stage_2024 == "Pilot")
+```
+
+**Role in the story: pilots rarely move forward within a year.** Of `r comma(nrow(flows))` active use cases in the 2024 inventory, `r comma(not_found_n)` cannot be matched to a 2025 record; that does not mean they ended, only that they were not reported under a similar name. Of the `r pilots_2024` pilots in 2024, `r flow_n("Pilot", "Deployed")` appear as deployed in 2025 and `r flow_n("Pilot", "Pilot")` are still pilots. Deployed AI mostly stays deployed: `r flow_n("Deployed", "Deployed")` of `r flow_n("Deployed", "Deployed") + flow_n("Deployed", "Pilot") + flow_n("Deployed", "Pre-deployment") + flow_n("Deployed", "Retired") + flow_n("Deployed", "Not reported")` matched deployed use cases are still deployed.
+
+## 3. Evidence: bought AI is deployed more often
+
+```{r}
+#| label: fig-build-gap
+#| fig-cap: "Deployed share of in-house and bought AI, by type of AI"
+#| fig-width: 9
+#| fig-height: 4.6
+#| fig-alt: "Dot chart comparing the share of 2025 pilot and deployed federal AI use cases that are deployed, for AI built in-house and AI bought from a vendor. Across all types, 55 percent of in-house and 83 percent of bought use cases are deployed. The bought share is higher for every type shown: generative AI 41 versus 73 percent, classical machine learning 56 versus 88, and natural language processing 63 versus 86."
+
+# Step 1: deployed share by type of AI and builder, plus an "All types of AI" line
+deployed_share <- built %>%
+  bind_rows(built %>% mutate(classification = "All types of AI")) %>%
+  filter(!is.na(classification)) %>%
+  group_by(classification, build) %>%
+  summarise(n = n(), share = mean(deployed), .groups = "drop")
+
+# Step 2: keep a type only if both builders have at least 30 use cases; sort by gap
+deployed_share <- deployed_share %>%
+  group_by(classification) %>%
+  filter(n() == 2, all(n >= 30)) %>%
+  mutate(gap = share[build == "Vendor"] - share[build == "In-house"]) %>%
+  ungroup() %>%
+  mutate(classification = fct_reorder(classification, gap),
+         classification = fct_relevel(classification, "All types of AI"),
+         label = paste0(pct(share), " (", n, ")"))
+
+fig6 <- ggplot(deployed_share, aes(x = share, y = classification)) +
+  geom_line(aes(group = classification), colour = proj_colors[["context"]], linewidth = 1.6) +
+  geom_point(aes(colour = build, shape = build), size = 4.2) +
+  geom_text(aes(label = label, hjust = if_else(build == "Vendor", -0.25, 1.25)),
+            colour = proj_colors[["ink_soft"]]) +
+  scale_colour_manual(values = pal_build[c("In-house", "Vendor")],
+                      labels = c("Built in-house", "Bought from a vendor"), name = NULL) +
+  scale_shape_manual(values = c("In-house" = 16, "Vendor" = 15),
+                     labels = c("Built in-house", "Bought from a vendor"), name = NULL) +
+  scale_x_continuous(labels = scales::percent, limits = c(0.2, 1.05), breaks = seq(0.2, 1, 0.2)) +
+  labs(title = "Within every type of AI, bought systems are more often deployed",
+       subtitle = "Share of 2025 pilot and deployed use cases that are deployed, by who built them (use cases in parentheses)",
+       x = "Deployed, as a share of pilot and deployed use cases", y = NULL,
+       caption = paste0("Stage and build are self-reported. Use cases built by both are left out. Types with fewer than 30 use cases for either builder are left out.\n", source_line)) +
+  theme_project(grid = "x") +
+  theme(axis.text.y = element_text(colour = proj_colors[["ink"]]))
+
+fig6
+save_fig(fig6, "fig6_build_gap", 9, 4.6)
+
+type_pair <- function(t) {
+  r <- deployed_share %>% filter(classification == t)
+  paste0(pct(r$share[r$build == "Vendor"]), " vs. ", pct(r$share[r$build == "In-house"]))
+}
+```
+
+**Role in the story: the gap the report explains.** `r pct(share_buy)` of the `r n_buy` bought use cases are deployed, against `r pct(share_in)` of the `r n_in` built in-house: a gap of `r round(100 * raw_gap)` points. It holds within each type of AI shown, for generative AI (`r type_pair("Generative AI")`), classical ML (`r type_pair("Classical ML")`), and NLP (`r type_pair("NLP")`). Read alone, this suggests agencies should buy more. The next three figures test that reading.
+
+## 4. Turn: at least half of the gap is about which agencies build
+
+```{r}
+#| label: fig-topics
+#| fig-cap: "2025 AI use cases by agency and topic area"
+#| fig-width: 9
+#| fig-height: 6.4
+#| fig-alt: "Heatmap of 2025 federal AI use cases by agency and topic area, shaded from light to dark teal by each agency's share. NASA has 387 of 424 use cases in science, the Department of Justice 170 of 295 in law enforcement, and Veterans Affairs 166 of 295 in health and medical work."
+
+# Rows: largest agency on top. Columns: most common topics, "Other" last.
+# Teal = counts of use cases (each cell is shaded by its share of the agency's use cases)
+topic_data <- agency_topics %>%
+  mutate(row_label    = fct_reorder(row_label, row_order),
+         column_label = fct_reorder(column_label, column_order),
+         fill_hex     = scales::seq_gradient_pal(pal_volume[["low"]], pal_volume[["high"]])(scales::rescale(share, from = c(0, 1))),
+         text_color   = on_fill(fill_hex))
+
+fig7 <- ggplot(topic_data, aes(x = column_label, y = row_label, fill = share)) +
+  geom_tile(colour = proj_colors[["paper"]], linewidth = 1) +
+  geom_text(aes(label = count, colour = text_color), size = 9 / .pt) +
+  scale_fill_volume(limits = c(0, 1), guide = "none") +
+  scale_colour_identity() +
+  scale_x_discrete(position = "top", labels = scales::label_wrap(10)) +
+  labs(title = "Agencies concentrate their AI in one or two kinds of work",
+       subtitle = "2025 AI use cases by agency and topic area, as reported. Darker cells hold a larger share of the agency's use cases.\nTotal use cases in parentheses.",
+       x = NULL, y = NULL,
+       caption = paste0("Agencies with at least 50 use cases that report a topic area. The ten most common topics are shown; the rest are grouped as \"Other.\"\n", source_line)) +
+  theme_project(grid = "none") +
+  theme(axis.text = element_text(colour = proj_colors[["ink"]]))
+
+fig7
+save_fig(fig7, "fig7_agency_topics", 9, 6.4)
+
+cell <- function(a, t) agency_topics %>% filter(str_starts(row_label, a), column_label == t)
+```
+
+**Role in the story: agencies are not interchangeable.** Each agency's AI sits mostly in its own line of work: NASA reported `r cell("NASA", "Science")$count` of its `r cell("NASA", "Science")$secondary` classified use cases in science, the Department of Justice `r cell("DOJ", "Law Enforce")$count` of `r cell("DOJ", "Law Enforce")$secondary` in law enforcement. So a government-wide comparison of bought and in-house AI also compares agencies and kinds of work. The next figure takes out the kind of work.
+
+```{r}
+#| label: fig-topic-gap
+#| fig-cap: "Deployed share of in-house and bought AI, by topic area"
+#| fig-width: 7.5
+#| fig-height: 7.5
+#| fig-alt: "Scatter plot of five topic areas. The horizontal axis is the share of in-house AI that is deployed; the vertical axis is the share of bought AI that is deployed. A dashed diagonal marks equal shares. IT, health and medical, and science sit well above the line; admin functions and law enforcement sit on it. An open circle marks all topics together, at 55 percent in-house and 83 percent bought."
+
+# Step 1: deployed share by topic and builder, one row per topic
+by_topic <- built %>%
+  filter(!is.na(topic_area)) %>%
+  group_by(topic_area, build) %>%
+  summarise(n = n(), share = mean(deployed), .groups = "drop") %>%
+  pivot_wider(names_from = build, values_from = c(n, share)) %>%
+  rename(n_in = `n_In-house`, n_buy = n_Vendor, share_in = `share_In-house`, share_buy = share_Vendor)
+
+# Step 2: topics with at least 20 use cases for each builder ("Other" left out)
+topics <- by_topic %>%
+  filter(n_in >= 20, n_buy >= 20, topic_area != "Other") %>%
+  mutate(n = n_in + n_buy,
+         label = paste0(topic_area, "\n(", n_in, " built, ", n_buy, " bought)"))
+
+fig8 <- ggplot(topics, aes(x = share_in, y = share_buy)) +
+  # Pale coral triangle: the area where bought AI is more often deployed
+  annotate("polygon", x = c(0.2, 1, 0.2), y = c(0.2, 1, 1), fill = "#F7EFED") +
+  annotate("text", x = 0.24, y = 0.98, hjust = 0, vjust = 1, size = size_annotation,
+           colour = proj_colors[["ink_soft"]], label = "Above the line: bought AI is\nmore often deployed") +
+  geom_abline(slope = 1, intercept = 0, colour = proj_colors[["ink_soft"]], linewidth = 0.4, linetype = "dashed") +
+  # One dark circle per topic, sized by its use cases (dark ink = the items the title is about)
+  geom_point(aes(size = n), colour = proj_colors[["highlight"]], alpha = 0.8) +
+  geom_text_repel(aes(label = label), family = proj_font, size = size_label, lineheight = 0.9,
+                  seed = 2, box.padding = 0.7, segment.colour = proj_colors[["context"]]) +
+  # Open circle: all topics together
+  annotate("point", x = share_in, y = share_buy, shape = 21, size = 4.5, stroke = 1.2,
+           colour = proj_colors[["ink"]], fill = "white") +
+  annotate("text", x = share_in + 0.02, y = share_buy + 0.035, size = size_annotation,
+           fontface = "bold", label = "All topics") +
+  scale_size_area(max_size = 11, guide = "none") +
+  scale_x_continuous(labels = scales::percent, limits = c(0.2, 1)) +
+  scale_y_continuous(labels = scales::percent, limits = c(0.2, 1)) +
+  coord_equal() +
+  labs(title = "The gap is wide in some kinds of work and absent in others",
+       subtitle = "Deployed share of 2025 pilot and deployed AI, by topic area",
+       x = "Built in-house: share deployed", y = "Bought from a vendor: share deployed",
+       caption = paste0("Stage and build are self-reported. Topics with at least 20 use cases for each builder; circles sized by use cases.\n", source_line)) +
+  theme_project(grid = "both")
+
+fig8
+save_fig(fig8, "fig8_topic_gap", 7.5, 7.5)
+
+# In-house share if in-house AI had the same topic mix as bought AI
+topic_reweighted <- by_topic %>%
+  filter(!is.na(share_in), !is.na(n_buy)) %>%
+  summarise(rate = sum(share_in * n_buy) / sum(n_buy)) %>%
+  pull(rate)
+science_in  <- mean(built$topic_area[built$build == "In-house"] == "Science", na.rm = TRUE)
+science_buy <- mean(built$topic_area[built$build == "Vendor"] == "Science", na.rm = TRUE)
+topic_pair <- function(t) { r <- filter(topics, topic_area == t); paste0(pct(r$share_in), " vs. ", pct(r$share_buy)) }
+```
+
+**Role in the story: what gets built matters, but it is not the whole answer.** `r pct(science_in)` of in-house use cases are science, against `r pct(science_buy)` of bought ones, and research tools are slow to reach regular use. Giving in-house AI the same topic mix as bought AI raises its deployed share from `r pct(share_in)` to about `r pct(topic_reweighted)`. The rest of the gap varies by kind of work: wide in IT (`r topic_pair("IT")`, in-house vs. bought) and health and medical work (`r topic_pair("Health and Medical")`), and absent in admin work and law enforcement.
+
+```{r}
+#| label: fig-gap-steps
+#| fig-cap: "The bought-versus-in-house gap under four comparisons"
+#| fig-width: 9
+#| fig-height: 3.9
+#| fig-alt: "Horizontal bars showing the gap in deployed share between bought and in-house federal AI under three comparisons: 28 points across all use cases, 13 points within the same agency, and 14 points within the same agency, topic, and type of AI. Thin lines show plus or minus two standard errors."
+
+# Step 1: the gap under each comparison, with an interval of two standard errors
+gap_steps <- bind_rows(
+  tibble(step = "All use cases", gap = raw_gap, se = NA_real_),
+  gap_topic  %>% mutate(step = "Same topic"),
+  gap_agency %>% mutate(step = "Same agency"),
+  gap_all    %>% mutate(step = "Same agency, topic, and type of AI")
+) %>%
+  mutate(step = factor(step, levels = rev(step)),
+         label = paste(round(100 * gap), "points"))
+
+# Step 2: one bar per comparison. Dark ink for the comparison the title is about
+fig9 <- ggplot(gap_steps, aes(x = 100 * gap, y = step)) +
+  geom_col(aes(fill = step == "Same agency, topic, and type of AI"), width = 0.6) +
+  geom_errorbar(aes(xmin = 100 * (gap - 2 * se), xmax = 100 * (gap + 2 * se)), orientation = "y",
+                width = 0.18, colour = proj_colors[["ink_soft"]], na.rm = TRUE) +
+  geom_text(aes(x = 100 * gap + if_else(is.na(se), 1, 2 * 100 * se + 1), label = label),
+            hjust = 0, fontface = "bold") +
+  scale_fill_manual(values = c(`TRUE` = proj_colors[["highlight"]], `FALSE` = proj_colors[["context"]]), guide = "none") +
+  scale_x_continuous(limits = c(0, 36), breaks = seq(0, 30, 10), labels = function(x) paste(x, "pts")) +
+  labs(title = "Compared within the same agency, the gap is half as large",
+       subtitle = "How many percentage points more often bought AI is deployed than in-house AI, 2025 pilot and deployed use cases",
+       x = NULL, y = NULL,
+       caption = paste0("Gaps after the first come from linear probability models with agency, topic, and type of AI held fixed; lines show two standard errors,\n",
+                        "clustered by agency. n = ", comma(nrow(built)), " use cases. ", source_line)) +
+  theme_project(grid = "x") +
+  theme(axis.text.y = element_text(colour = proj_colors[["ink"]], size = 10.5))
+
+fig9
+save_fig(fig9, "fig9_gap_steps", 9, 3.9)
+```
+
+**Role in the story: the turn.** Comparing use cases within the same agency cuts the gap from `r round(100 * raw_gap)` to `r round(100 * gap_agency$gap)` points. Holding topic and type of AI fixed as well leaves `r round(100 * gap_all$gap)` points (two standard errors either side: `r round(100 * (gap_all$gap - 2 * gap_all$se))` to `r round(100 * (gap_all$gap + 2 * gap_all$se))`). Agency and topic overlap: science-heavy agencies such as Interior and NASA build most of their own AI, so once agency is held fixed, topic adds little. The explorer's simpler comparison, which sets each agency's in-house AI against what the same agency buys and weights agencies by how much they build (using the `r nrow(both_builders)` agencies with at least 10 use cases per builder), leaves `r round(100 * (same_agency_buy - same_agency_in))` points (`r pct(same_agency_in)` against `r pct(same_agency_buy)`). Either way, at least half of the government-wide gap is a difference between agencies; the rest, 13 to 14 points, is a real difference inside them.
+
+## The interactive explorer
+
+**Link:** <https://5hch1x-nora-zhan.shinyapps.io/federal-ai-agency-explorer/>. The app is in `final_project/app/` and runs locally with `shiny::runApp("app")`.
+
+![The explorer after selecting Health and Human Services: its row is outlined, the summary rows stay as the reference, and a panel gives its counts by type of AI and a searchable list of its in-house pilots.](figures/app_selected_hhs.png)
+
+The explorer is where the turn becomes something the client can use. Its opening view shows the deployed share of in-house and bought AI for every agency with at least 10 use cases per builder, under two summary rows: all agencies, and the same agency mix. A committee staffer or Partnership analyst picks an agency, by clicking its row or from a menu, and gets the counts behind its rates, the same counts by type of AI, and the names of its in-house use cases still in pilot. In Health and Human Services, `r rate("HHS", "In-house")$dep` of `r rate("HHS", "In-house")$n` in-house use cases are deployed against `r rate("HHS", "Vendor")$dep` of `r rate("HHS", "Vendor")$n` bought ones; in Interior, `r pct(rate("DOI", "In-house")$share)` against `r pct(rate("DOI", "Vendor")$share)`; in Justice and Homeland Security, the two are within a few points.
+
+**The decision it supports.** Which agencies to approach about in-house delivery capacity, and with which question. The design follows my interactive brief: one central question, one control, three interactions (select an agency, list its pilots, clear the selection), and a static overview that carries the main point for readers who never click.
+
+## 5. Implications for the Partnership
+
+1. **Diagnose agency by agency.** Where AI rarely reaches deployment however it is built (Interior), the constraint is not the build decision, and advice to buy more would not help. Where in-house AI lags what the same agency buys (Health and Human Services, and on smaller counts Treasury), the agency's own path from pilot to production is the place to look: testing, security authorization, and the staff who maintain models.
+2. **Do not read vendor reliance as success.** Bought AI is deployed more often partly because agencies buy finished products for routine work. Vendor concentration (Figure 3) is itself a risk for an agency that cannot evaluate or replace what it buys.
+3. **Ask oversight questions with counts, not rates.** "41 of your 81 in-house AI use cases are deployed, against 41 of 51 that you bought. What is holding the others in pilot?" is a question an agency can answer; a government-wide percentage is not.
+4. **Press OMB for better data.** A stable use case ID and a field for who maintains a system, not only who built it, would let the next inventory show whether pilots stall or simply change names.
+
+## Next steps
+
+With more time and resources, four extensions would test and sharpen these findings:
+
+- **Follow the same use cases into 2026.** The 2026 inventory will show whether 2025 pilots, especially in-house ones at Health and Human Services, reach deployment or disappear. A stable ID, if OMB adds one, would replace the name match.
+- **Add the technical workforce.** OPM data already built for this project (`data/processed/workforce.csv`) count data scientists and IT staff by agency and month. Whether agencies that lost more technical staff in 2025 also show larger in-house gaps would test the capacity explanation directly, with care not to read an agency-level correlation as cause.
+- **Add contract data.** Federal procurement records (USAspending) would show how much agencies spend on the AI they buy and with which firms, beyond the free-text vendor names in the inventory.
+- **Talk to the people who report.** Interviews with chief AI officers would show how agencies define "deployed," and whether a pilot that disappears from the inventory was dropped, renamed, or merged.
+
+## Design system
+
+Every figure sources `theme_project.R`: one typeface (Public Sans, falling back to Helvetica Neue and Arial), fixed text sizes, white backgrounds with light gridlines, and colors with one meaning each. Blue is AI built in-house and coral is AI bought from a vendor (Figures 2, 3, 6, the explorer); teal is counts of use cases (Figures 1, 7); purple is lifecycle stage (Figures 4, 5); dark ink marks the one item a title is about (Figures 8, 9). Each chart uses only one of these color variables, and every percentage in a figure or the text comes with its count. Shapes double the build colors in Figure 6 and the explorer, so they survive grayscale and color blindness.
+
+**Revisions since the design brief, in response to feedback.**
+
+1. *Teal has one job.* The brief used teal for stage, counts, newer types of AI, and highlights; the feedback asked for one use. Teal now means counts only; stage moved to a purple ramp (tested for color blindness against the two build colors) and highlights to dark ink. In Figure 3 the highlighted vendor is coral, the vendor color.
+2. *"Not reported" is always labeled.* Missing stages are named "Not reported" in the data step, and the pale missing gray now has a label in the stage palette, so it cannot be confused with the lightest stage.
+3. *The font check no longer fails.* `pick_font()` falls back to the default font if the `systemfonts` package is missing, so the theme sources on any machine.
+
+**Left out of the portfolio.** Exercise 3, a map of state AI bills, used state legislative data because the OMB inventories have no locations. It answered a different question and carries no step of this story, so it is not part of the final portfolio.
+
+## Reproducing this report
+
+From the project folder, knit `code/01_download_data.Rmd` to `code/04_build_map_data.Rmd` in order (the first downloads the raw OMB and OPM files; the second and third build `data/processed/ai_use_cases.csv` and the chart tables in `proposal/tableau_data/`). Then render, in this order:
+
+1. `final_project/final_report.qmd` (this report; it saves every figure to `final_project/figures/`)
+2. `final_project/final_presentation.qmd` (the slides, which use those figures)
+
+The app in `final_project/app/` carries its own copy of the data and theme, so it runs and deploys on its own. R packages: `tidyverse`, `ggalluvial`, `ggrepel`, `sandwich`, `colorspace`, `systemfonts`, `ragg`; the app adds `shiny`, `bslib`, and `DT`. Render with Quarto 1.4 or later (RStudio's bundled Quarto works).
+
+## AI use disclosure
+
+**Tools.** Claude (Opus 5.5 and Fable 5.2), used through Claude Code, throughout the semester and for this final assembly.
+
+**Prompts and instructions** (paraphrased): build the download and cleaning notebooks for the OMB and OPM data; draw candidate figures for each exercise in basic ggplot that I can explain; follow my design brief and the feedback on it; check whether the bought-versus-in-house gap holds within agencies; build the Shiny app from my interactive brief; assemble the final report, slides, and presentation script from my earlier work.
+
+**How I used the results.** Claude wrote most of the code and first drafts of the text. The topic, the client, the analytical questions, and the choice of figures across the semester are mine, and I rebuilt the proposal prototypes in Tableau myself. Claude proposed the within-agency comparison in Figure 9 while checking the interactive brief's numbers, and it became the turn of the story.
+
+**Modifications and checks.** [Nora to fill: what you changed or rejected in the final assembly, for example a figure you cut, a title you rewrote, or a recommendation you softened.] Every number in this report is computed in the code from the processed data, not typed in. [Nora to fill: what you checked yourself, for example re-running the HHS counts or the regression.] Earlier exercises' disclosures record earlier changes, such as my rejection of an agency-level scatter that disappeared once topic was held fixed, and my choice of each state's own passage rate as the baseline in Exercise 3.

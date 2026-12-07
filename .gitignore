@@ -29,3 +29,5 @@ final_project/presentation_script.md
 .quarto/
 rsconnect/
 .RData
+
+!final_project/final_report.html
