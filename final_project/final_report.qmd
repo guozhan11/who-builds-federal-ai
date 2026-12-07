@@ -24,7 +24,6 @@ options(tidyverse.quiet = TRUE)
 library(tidyverse)
 library(ggalluvial)   # flow chart (Figure 5)
 library(ggrepel)      # labels that do not overlap (Figure 8)
-library(sandwich)     # standard errors clustered by agency (Figure 9)
 
 # My project's colors, fonts, and theme (final project version, see "Design system")
 source("theme_project.R")
@@ -71,22 +70,6 @@ n_in      <- sum(built$build == "In-house")
 n_buy     <- sum(built$build == "Vendor")
 raw_gap   <- share_buy - share_in
 
-# The same gap, comparing use cases only within the same agency (and topic and type).
-# A linear probability model: the coefficient on "bought" is the gap in deployed share
-# between bought and in-house AI after holding the other variables fixed
-built_model <- built %>%
-  mutate(bought = build == "Vendor",
-         topic  = coalesce(topic_area, "Not reported"),
-         type   = coalesce(classification, "Not reported"))
-gap_from <- function(formula) {
-  fit <- lm(formula, data = built_model)
-  se  <- sqrt(vcovCL(fit, cluster = ~agency)["boughtTRUE", "boughtTRUE"])
-  tibble(gap = coef(fit)[["boughtTRUE"]], se = se)
-}
-gap_agency <- gap_from(deployed ~ bought + agency)
-gap_topic  <- gap_from(deployed ~ bought + topic)
-gap_all    <- gap_from(deployed ~ bought + agency + topic + type)
-
 # Agency-level numbers used in the text
 agency_rates <- built %>%
   group_by(agency, build) %>%
@@ -94,33 +77,35 @@ agency_rates <- built %>%
   mutate(share = dep / n)
 rate <- function(a, b) filter(agency_rates, agency == a, build == b)
 
-# The explorer's "same agency mix": agencies with at least 10 use cases per builder
-# (the agencies on its chart), weighted by how much AI each agency builds in-house
-# (the question is about in-house AI)
+# The same gap, compared within the same agency (the explorer's "same agency mix" row).
+# Keep agencies with at least 10 use cases per builder (the agencies on the explorer's
+# chart), set each agency's in-house AI against what the same agency buys, and weight
+# agencies by how much AI they build in-house (the question is about in-house AI)
 both_builders <- agency_rates %>%
   select(agency, build, n, share) %>%
   pivot_wider(names_from = build, values_from = c(n, share)) %>%
   filter(`n_In-house` >= 10, n_Vendor >= 10)
 same_agency_in  <- with(both_builders, sum(`share_In-house` * `n_In-house`) / sum(`n_In-house`))
 same_agency_buy <- with(both_builders, sum(share_Vendor * `n_In-house`) / sum(`n_In-house`))
+same_gap        <- same_agency_buy - same_agency_in
 ```
 
 ## Summary
 
 Federal agencies reported `r comma(sum(use_cases$year == 2025))` uses of artificial intelligence (AI) in 2025, five times as many as in 2023, and most of it involves a vendor. The question for anyone advising agencies on AI capacity is not how much AI they adopt, but whether it reaches regular use, and who built the AI that does.
 
-**The central claim.** AI that agencies buy is deployed far more often than AI they build themselves (`r pct(share_buy)` against `r pct(share_in)`), but at least half of that gap reflects *which agencies* build, not building itself. Comparing use cases within the same agency, topic, and type of AI, bought AI is still about `r round(100 * gap_all$gap)` points more likely to be deployed, and the remaining gap is concentrated in a few agencies, led by Health and Human Services.
+**The central claim.** AI that agencies buy is deployed far more often than AI they build themselves (`r pct(share_buy)` against `r pct(share_in)`), but about half of that gap reflects *which agencies* build, not building itself. Comparing each agency's in-house AI with what the same agency buys, bought AI is still about `r round(100 * same_gap)` points more likely to be deployed (`r pct(same_agency_buy)` against `r pct(same_agency_in)`), and the remaining gap is concentrated in a few agencies, led by Health and Human Services.
 
 **What it means for the Partnership.** Advice on AI capacity should be agency by agency. A government-wide message ("buy more, build less") would misdiagnose agencies such as Interior, where AI rarely reaches deployment however it is built, and miss agencies such as Health and Human Services, where the agency's own teams are the bottleneck.
 
-The report follows the evidence in five steps, with nine figures and an interactive explorer:
+The report follows the evidence in five steps, with eight figures and an interactive explorer:
 
 | Step | What it shows | Figures |
 |---|---|---|
 | 1. Setup | Federal AI is growing fast, and most of it involves a vendor | 1, 2, 3 |
 | 2. Evidence | Much of it never leaves testing | 4, 5 |
 | 3. Evidence | Bought AI is deployed more often than in-house AI | 6 |
-| 4. Turn | At least half of that gap is about which agencies build | 7, 8, 9, interactive |
+| 4. Turn | About half of that gap is about which agencies build | 7, 8, interactive |
 | 5. Implication | Target capacity advice agency by agency | Recommendations |
 
 ## The question and the data
@@ -453,9 +438,9 @@ type_pair <- function(t) {
 }
 ```
 
-**Role in the story: the gap the report explains.** `r pct(share_buy)` of the `r n_buy` bought use cases are deployed, against `r pct(share_in)` of the `r n_in` built in-house: a gap of `r round(100 * raw_gap)` points. It holds within each type of AI shown, for generative AI (`r type_pair("Generative AI")`), classical ML (`r type_pair("Classical ML")`), and NLP (`r type_pair("NLP")`). Read alone, this suggests agencies should buy more. The next three figures test that reading.
+**Role in the story: the gap the report explains.** `r pct(share_buy)` of the `r n_buy` bought use cases are deployed, against `r pct(share_in)` of the `r n_in` built in-house: a gap of `r round(100 * raw_gap)` points. It holds within each type of AI shown, for generative AI (`r type_pair("Generative AI")`), classical ML (`r type_pair("Classical ML")`), and NLP (`r type_pair("NLP")`). Read alone, this suggests agencies should buy more. The next two figures and the explorer test that reading.
 
-## 4. Turn: at least half of the gap is about which agencies build
+## 4. Turn: about half of the gap is about which agencies build
 
 ```{r}
 #| label: fig-topics
@@ -552,47 +537,7 @@ science_buy <- mean(built$topic_area[built$build == "Vendor"] == "Science", na.r
 topic_pair <- function(t) { r <- filter(topics, topic_area == t); paste0(pct(r$share_in), " vs. ", pct(r$share_buy)) }
 ```
 
-**Role in the story: what gets built matters, but it is not the whole answer.** `r pct(science_in)` of in-house use cases are science, against `r pct(science_buy)` of bought ones, and research tools are slow to reach regular use. Giving in-house AI the same topic mix as bought AI raises its deployed share from `r pct(share_in)` to about `r pct(topic_reweighted)`. The rest of the gap varies by kind of work: wide in IT (`r topic_pair("IT")`, in-house vs. bought) and health and medical work (`r topic_pair("Health and Medical")`), and absent in admin work and law enforcement.
-
-```{r}
-#| label: fig-gap-steps
-#| fig-cap: "The bought-versus-in-house gap under four comparisons"
-#| fig-width: 9
-#| fig-height: 3.9
-#| fig-alt: "Horizontal bars showing the gap in deployed share between bought and in-house federal AI under three comparisons: 28 points across all use cases, 13 points within the same agency, and 14 points within the same agency, topic, and type of AI. Thin lines show plus or minus two standard errors."
-
-# Step 1: the gap under each comparison, with an interval of two standard errors
-gap_steps <- bind_rows(
-  tibble(step = "All use cases", gap = raw_gap, se = NA_real_),
-  gap_topic  %>% mutate(step = "Same topic"),
-  gap_agency %>% mutate(step = "Same agency"),
-  gap_all    %>% mutate(step = "Same agency, topic, and type of AI")
-) %>%
-  mutate(step = factor(step, levels = rev(step)),
-         label = paste(round(100 * gap), "points"))
-
-# Step 2: one bar per comparison. Dark ink for the comparison the title is about
-fig9 <- ggplot(gap_steps, aes(x = 100 * gap, y = step)) +
-  geom_col(aes(fill = step == "Same agency, topic, and type of AI"), width = 0.6) +
-  geom_errorbar(aes(xmin = 100 * (gap - 2 * se), xmax = 100 * (gap + 2 * se)), orientation = "y",
-                width = 0.18, colour = proj_colors[["ink_soft"]], na.rm = TRUE) +
-  geom_text(aes(x = 100 * gap + if_else(is.na(se), 1, 2 * 100 * se + 1), label = label),
-            hjust = 0, fontface = "bold") +
-  scale_fill_manual(values = c(`TRUE` = proj_colors[["highlight"]], `FALSE` = proj_colors[["context"]]), guide = "none") +
-  scale_x_continuous(limits = c(0, 36), breaks = seq(0, 30, 10), labels = function(x) paste(x, "pts")) +
-  labs(title = "Compared within the same agency, the gap is half as large",
-       subtitle = "How many percentage points more often bought AI is deployed than in-house AI, 2025 pilot and deployed use cases",
-       x = NULL, y = NULL,
-       caption = paste0("Gaps after the first come from linear probability models with agency, topic, and type of AI held fixed; lines show two standard errors,\n",
-                        "clustered by agency. n = ", comma(nrow(built)), " use cases. ", source_line)) +
-  theme_project(grid = "x") +
-  theme(axis.text.y = element_text(colour = proj_colors[["ink"]], size = 10.5))
-
-fig9
-save_fig(fig9, "fig9_gap_steps", 9, 3.9)
-```
-
-**Role in the story: the turn.** Comparing use cases within the same agency cuts the gap from `r round(100 * raw_gap)` to `r round(100 * gap_agency$gap)` points. Holding topic and type of AI fixed as well leaves `r round(100 * gap_all$gap)` points (two standard errors either side: `r round(100 * (gap_all$gap - 2 * gap_all$se))` to `r round(100 * (gap_all$gap + 2 * gap_all$se))`). Agency and topic overlap: science-heavy agencies such as Interior and NASA build most of their own AI, so once agency is held fixed, topic adds little. The explorer's simpler comparison, which sets each agency's in-house AI against what the same agency buys and weights agencies by how much they build (using the `r nrow(both_builders)` agencies with at least 10 use cases per builder), leaves `r round(100 * (same_agency_buy - same_agency_in))` points (`r pct(same_agency_in)` against `r pct(same_agency_buy)`). Either way, at least half of the government-wide gap is a difference between agencies; the rest, 13 to 14 points, is a real difference inside them.
+**Role in the story: what gets built matters, but it is not the whole answer.** `r pct(science_in)` of in-house use cases are science, against `r pct(science_buy)` of bought ones, and research tools are slow to reach regular use. Giving in-house AI the same topic mix as bought AI raises its deployed share from `r pct(share_in)` to about `r pct(topic_reweighted)`. The rest of the gap varies by kind of work: wide in IT (`r topic_pair("IT")`, in-house vs. bought) and health and medical work (`r topic_pair("Health and Medical")`), and absent in admin work and law enforcement. The kind of work explains part of the gap; the explorer, next, takes out the agency.
 
 ## The interactive explorer
 
@@ -600,7 +545,9 @@ save_fig(fig9, "fig9_gap_steps", 9, 3.9)
 
 ![The explorer after selecting Health and Human Services: its row is outlined, the summary rows stay as the reference, and a panel gives its counts by type of AI and a searchable list of its in-house pilots.](figures/app_selected_hhs.png)
 
-The explorer is where the turn becomes something the client can use. Its opening view shows the deployed share of in-house and bought AI for every agency with at least 10 use cases per builder, under two summary rows: all agencies, and the same agency mix. A committee staffer or Partnership analyst picks an agency, by clicking its row or from a menu, and gets the counts behind its rates, the same counts by type of AI, and the names of its in-house use cases still in pilot. In Health and Human Services, `r rate("HHS", "In-house")$dep` of `r rate("HHS", "In-house")$n` in-house use cases are deployed against `r rate("HHS", "Vendor")$dep` of `r rate("HHS", "Vendor")$n` bought ones; in Interior, `r pct(rate("DOI", "In-house")$share)` against `r pct(rate("DOI", "Vendor")$share)`; in Justice and Homeland Security, the two are within a few points.
+**Role in the story: the turn.** The explorer's opening view shows the deployed share of in-house and bought AI for the `r nrow(both_builders)` agencies with at least 10 use cases per builder, under two summary rows. The first is all agencies: `r pct(share_in)` against `r pct(share_buy)`, the `r round(100 * raw_gap)`-point gap. The second, the same agency mix, sets each agency's in-house AI against what that same agency buys, weighting agencies by how much AI they build in-house: `r pct(same_agency_in)` against `r pct(same_agency_buy)`, a gap of `r round(100 * same_gap)` points. So about half of the government-wide gap is a difference between agencies, and the rest is a real difference inside them. Interior shows how: it built `r rate("DOI", "In-house")$n` of its use cases in-house and bought `r rate("DOI", "Vendor")$n`, and deploys about a third either way, which pulls down the government-wide in-house share without saying anything about building.
+
+**What the client does with it.** A committee staffer or Partnership analyst picks an agency, by clicking its row or from a menu, and gets the counts behind its rates, the same counts by type of AI, and the names of its in-house use cases still in pilot. In Health and Human Services, `r rate("HHS", "In-house")$dep` of `r rate("HHS", "In-house")$n` in-house use cases are deployed against `r rate("HHS", "Vendor")$dep` of `r rate("HHS", "Vendor")$n` bought ones; in Interior, `r pct(rate("DOI", "In-house")$share)` against `r pct(rate("DOI", "Vendor")$share)`; in Justice and Homeland Security, the two are within a few points.
 
 **The decision it supports.** Which agencies to approach about in-house delivery capacity, and with which question. The design follows my interactive brief: one central question, one control, three interactions (select an agency, list its pilots, clear the selection), and a static overview that carries the main point for readers who never click.
 
@@ -622,7 +569,7 @@ With more time and resources, four extensions would test and sharpen these findi
 
 ## Design system
 
-Every figure sources `theme_project.R`: one typeface (Public Sans, falling back to Helvetica Neue and Arial), fixed text sizes, white backgrounds with light gridlines, and colors with one meaning each. Blue is AI built in-house and coral is AI bought from a vendor (Figures 2, 3, 6, the explorer); teal is counts of use cases (Figures 1, 7); purple is lifecycle stage (Figures 4, 5); dark ink marks the one item a title is about (Figures 8, 9). Each chart uses only one of these color variables, and every percentage in a figure or the text comes with its count. Shapes double the build colors in Figure 6 and the explorer, so they survive grayscale and color blindness.
+Every figure sources `theme_project.R`: one typeface (Public Sans, falling back to Helvetica Neue and Arial), fixed text sizes, white backgrounds with light gridlines, and colors with one meaning each. Blue is AI built in-house and coral is AI bought from a vendor (Figures 2, 3, 6, the explorer); teal is counts of use cases (Figures 1, 7); purple is lifecycle stage (Figures 4, 5); dark ink marks the items a title is about (Figure 8). Each chart uses only one of these color variables, and every percentage in a figure or the text comes with its count. Shapes double the build colors in Figure 6 and the explorer, so they survive grayscale and color blindness.
 
 **Revisions since the design brief, in response to feedback.**
 
@@ -639,7 +586,7 @@ From the project folder, knit `code/01_download_data.Rmd` to `code/04_build_map_
 1. `final_project/final_report.qmd` (this report; it saves every figure to `final_project/figures/`)
 2. `final_project/final_presentation.qmd` (the slides, which use those figures)
 
-The app in `final_project/app/` carries its own copy of the data and theme, so it runs and deploys on its own. R packages: `tidyverse`, `ggalluvial`, `ggrepel`, `sandwich`, `colorspace`, `systemfonts`, `ragg`; the app adds `shiny`, `bslib`, and `DT`. Render with Quarto 1.4 or later (RStudio's bundled Quarto works).
+The app in `final_project/app/` carries its own copy of the data and theme, so it runs and deploys on its own. R packages: `tidyverse`, `ggalluvial`, `ggrepel`, `colorspace`, `systemfonts`, `ragg`; the app adds `shiny`, `bslib`, and `DT`. Render with Quarto 1.4 or later (RStudio's bundled Quarto works).
 
 ## AI use disclosure
 
@@ -647,6 +594,6 @@ The app in `final_project/app/` carries its own copy of the data and theme, so i
 
 **Prompts and instructions** (paraphrased): build the download and cleaning notebooks for the OMB and OPM data; draw candidate figures for each exercise in basic ggplot that I can explain; follow my design brief and the feedback on it; check whether the bought-versus-in-house gap holds within agencies; build the Shiny app from my interactive brief; assemble the final report, slides, and presentation script from my earlier work.
 
-**How I used the results.** Claude wrote most of the code and first drafts of the text. The topic, the client, the analytical questions, and the choice of figures across the semester are mine, and I rebuilt the proposal prototypes in Tableau myself. Claude proposed the within-agency comparison in Figure 9 while checking the interactive brief's numbers, and it became the turn of the story.
+**How I used the results.** Claude wrote most of the code and first drafts of the text. The topic, the client, the analytical questions, and the choice of figures across the semester are mine, and I rebuilt the proposal prototypes in Tableau myself. Claude proposed comparing in-house AI with what the same agency buys while checking the interactive brief's numbers, and that comparison became the turn of the story.
 
-**Modifications and checks.** [Nora to fill: what you changed or rejected in the final assembly, for example a figure you cut, a title you rewrote, or a recommendation you softened.] Every number in this report is computed in the code from the processed data, not typed in. [Nora to fill: what you checked yourself, for example re-running the HHS counts or the regression.] Earlier exercises' disclosures record earlier changes, such as my rejection of an agency-level scatter that disappeared once topic was held fixed, and my choice of each state's own passage rate as the baseline in Exercise 3.
+**Modifications and checks.** [Nora to fill: what you changed or rejected in the final assembly, for example a figure you cut, a title you rewrote, or a recommendation you softened.] Every number in this report is computed in the code from the processed data, not typed in. [Nora to fill: what you checked yourself, for example re-running the HHS counts or the same-agency comparison.] Earlier exercises' disclosures record earlier changes, such as my rejection of an agency-level scatter that disappeared once topic was held fixed, and my choice of each state's own passage rate as the baseline in Exercise 3.

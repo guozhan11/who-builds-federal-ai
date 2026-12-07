@@ -35,7 +35,7 @@ An agency that buys its AI needs different people from one that builds it.
 ::: {.big-claim}
 Bought AI is deployed far more often than AI agencies build themselves.
 
-But **at least half of that gap is about which agencies build**, not building itself.
+But **about half of that gap is about which agencies build**, not building itself.
 
 So capacity advice should go **agency by agency**.
 :::
@@ -92,10 +92,14 @@ Self-reported, rules change every year, no Department of Defense, no stable ID. 
 
 ## Within the same agency, the gap is half as large
 
-![](figures/fig9_gap_steps.png){fig-align="center" height="420"}
+::: {.big-claim}
+All agencies: 55% of in-house AI deployed, 83% of bought AI. **A 28-point gap.**
+
+Each agency's in-house AI against what the same agency buys: 52% and 66%. **A 14-point gap.**
+:::
 
 ::: {.note}
-13 points within agency; 14 holding agency, topic, and type of AI fixed (two standard errors: 3 to 25).
+The 9 agencies with at least 10 use cases built in-house and 10 bought, weighted by how much AI each builds in-house. This is the explorer's "same agency mix" row.
 :::
 
 ## Live demo: the agency explorer {.smaller}

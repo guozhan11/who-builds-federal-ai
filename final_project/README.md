@@ -2,13 +2,13 @@
 
 A report, slide deck, and interactive app for a hypothetical client, the Partnership for Public Service, built from the OMB Federal Agency AI Use Case Inventories (2023–2025).
 
-**Central claim.** AI that agencies buy is deployed far more often than AI they build (83% against 55% of 2025 pilot and deployed use cases), but at least half of that gap reflects which agencies build. Within the same agency, topic, and type of AI, the gap is about 14 points, and it is concentrated in a few agencies, led by Health and Human Services. Capacity advice should go agency by agency.
+**Central claim.** AI that agencies buy is deployed far more often than AI they build (83% against 55% of 2025 pilot and deployed use cases), but about half of that gap reflects which agencies build. Comparing each agency's in-house AI with what the same agency buys, the gap is about 14 points, and it is concentrated in a few agencies, led by Health and Human Services. Capacity advice should go agency by agency.
 
 ## What is here
 
 | File | What it is |
 |---|---|
-| `final_report.qmd` / `.html` | The report: summary, nine figures with their role in the story, the explorer, implications, next steps, design system, reproduction steps, AI disclosure |
+| `final_report.qmd` / `.html` | The report: summary, eight figures with their role in the story, the explorer, implications, next steps, design system, reproduction steps, AI disclosure |
 | `final_presentation.qmd` / `.html` | Slides (Quarto revealjs), using the figures the report saves |
 | `presentation_script.md` | Word-for-word script for the 10–20 minute Panopto recording, with on-screen cues |
 | `app/` | The Shiny agency explorer: `app.R`, `explorer_functions.R`, its own copies of the data and theme, and `manifest.json` for deployment |
@@ -20,7 +20,7 @@ A report, slide deck, and interactive app for a hypothetical client, the Partner
 
 | Requirement | Where |
 |---|---|
-| At least 6 varied, high-quality figures in one visual system, each with a role | Report Figures 1–9: column, stacked bar, dot plot, alluvial flow, dumbbell, heatmap, scatter, bar with intervals; each has a "Role in the story" paragraph |
+| At least 6 varied, high-quality figures in one visual system, each with a role | Report Figures 1–8: column, stacked bar, dot plot, alluvial flow, dumbbell, heatmap, scatter; each has a "Role in the story" paragraph |
 | Interactive app, deployed at a working link | <https://5hch1x-nora-zhan.shinyapps.io/federal-ai-agency-explorer/> (code in `app/`) |
 | 10–20 minute presentation with a narrative arc | `final_presentation.html` + `presentation_script.md` (about 14 minutes) |
 | "Next steps" section | Report, "Next steps"; slide 21 |
@@ -35,7 +35,7 @@ From the project root (`OPM-OMB/`):
 2. Render `final_project/final_report.qmd`. It reads those tables, draws every figure, and saves them to `final_project/figures/`.
 3. Render `final_project/final_presentation.qmd`.
 
-Packages: `tidyverse`, `ggalluvial`, `ggrepel`, `sandwich`, `colorspace`, `systemfonts`, `ragg`; the app also needs `shiny`, `bslib`, and `DT`. Any Quarto 1.4 or later works (RStudio's bundled Quarto is fine).
+Packages: `tidyverse`, `ggalluvial`, `ggrepel`, `colorspace`, `systemfonts`, `ragg`; the app also needs `shiny`, `bslib`, and `DT`. Any Quarto 1.4 or later works (RStudio's bundled Quarto is fine).
 
 If the data in `data/processed/` change, copy the new `ai_use_cases.csv` into `app/` as well, and copy `theme_project.R` there if the theme changes.
 

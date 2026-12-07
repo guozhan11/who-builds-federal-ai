@@ -52,7 +52,7 @@ The figure above is the restyled version from the design brief; the version subm
 
 ## The final project
 
-[`final_project/`](final_project) assembles the semester's work for the client: a report with nine figures (`final_report.qmd`), slides (`final_presentation.qmd`) and a presentation script, and the agency explorer app (`final_project/app/`). Its central finding: bought AI is deployed far more often than AI agencies build (83% vs. 55%), but at least half of that gap reflects which agencies build; within the same agency, topic, and type of AI, the gap is about 14 points. The final version of the theme (`final_project/theme_project.R`) gives teal one job, counts, and moves stage to a purple ramp, following the feedback on the design brief. See [`final_project/README.md`](final_project/README.md) for how to reproduce and deploy it.
+[`final_project/`](final_project) assembles the semester's work for the client: a report with eight figures (`final_report.qmd`), slides (`final_presentation.qmd`) and a presentation script, and the agency explorer app (`final_project/app/`). Its central finding: bought AI is deployed far more often than AI agencies build (83% vs. 55%), but about half of that gap reflects which agencies build; comparing each agency's in-house AI with what the same agency buys, the gap is about 14 points. The final version of the theme (`final_project/theme_project.R`) gives teal one job, counts, and moves stage to a purple ramp, following the feedback on the design brief. See [`final_project/README.md`](final_project/README.md) for how to reproduce and deploy it.
 
 ## The design brief
 
