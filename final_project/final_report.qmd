@@ -116,6 +116,8 @@ In April 2025, OMB memorandum M-25-21 told agencies to accelerate their use of A
 
 **Limits.** Everything is self-reported, and reporting rules changed every year, so counts reflect reporting practice as well as adoption. The Department of Defense and intelligence agencies are not in the inventories. There is no stable use case ID, so 2024 and 2025 records are linked by name within each agency (exactly, or at least 80% similar); the link is saved as `data/keys/use_case_link_2024_2025.csv` so it can be checked. "Deployed" means in regular use, not that the AI works well.
 
+**Reading the figures.** Blue is AI built in-house, coral is AI bought from a vendor, teal is a count of use cases, and purple is a stage, darker for further along. Dark ink marks the items a title is about. The [Design system](#design-system) section explains these choices.
+
 ## 1. Setup: federal AI is growing, and most of it involves a vendor
 
 ```{r}
